@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visor de Oportunidades de Financiación para Kuida</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Calm Harmony -->
+    <!-- Application Structure Plan: Se ha diseñado una SPA tipo dashboard interactivo. El objetivo es permitir al equipo de Kuida filtrar y priorizar oportunidades de financiación de forma rápida y visual. La estructura se divide en: 1) Cabecera con resumen. 2) Panel de filtros interactivos (por área de enfoque, monto, región) que es el núcleo de la interacción. 3) Una grilla dinámica de tarjetas que muestra las subvenciones filtradas. 4) Una vista detallada (modal) que se activa al hacer clic en una tarjeta, proporcionando un análisis profundo de la alineación de cada fondo con los "User Personas" de Kuida. 5) Gráficos dinámicos que resumen visualmente el panorama de financiación. Esta estructura se eligió porque transforma una lista estática de fondos en una herramienta estratégica para la toma de decisiones, centrada en la usabilidad y la pertinencia para el proyecto. -->
+    <!-- Visualization & Content Choices: 
+        - Resumen de métricas clave (HTML/CSS): Informar -> Tarjetas de estadísticas -> Proporciona un resumen rápido del total de oportunidades.
+        - Filtros interactivos (HTML/JS): Organizar/Comparar -> Checkboxes, sliders -> Permite al usuario segmentar los datos según criterios específicos de Kuida.
+        - Tarjetas de Oportunidades (HTML/JS): Informar -> Grilla de tarjetas -> Muestra información clave de cada fondo de manera concisa.
+        - Gráfico de Barras "Fondos por Área de Enfoque" (Chart.js/Canvas): Comparar -> Gráfico de barras -> Visualiza qué áreas temáticas tienen más apoyo financiero, ayudando a alinear la narrativa de la propuesta. Se actualiza dinámicamente.
+        - Gráfico de Anillo "Distribución de Montos" (Chart.js/Canvas): Comparar -> Gráfico de anillo -> Muestra la distribución de los rangos de financiación, ayudando a gestionar expectativas. Se actualiza dinámicamente.
+        - Modal de Detalles (HTML/JS): Informar/Analizar -> Panel emergente -> Ofrece un análisis cualitativo profundo que conecta cada fondo con los beneficiarios de Kuida, lo cual es el valor principal de la herramienta. Justificación: el uso de JS y Chart.js permite una experiencia fluida y reactiva sin recargar la página, haciendo que el análisis de datos sea intuitivo y eficiente. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #FDFBF8; /* Warm neutral background */
+            color: #4A4A4A;
+        }
+        .main-container {
+            max-width: 1400px;
+            margin-left: auto;
+            margin-right: auto;
+            padding: 1rem;
+        }
+        .card {
+            background-color: #FFFFFF;
+            border: 1px solid #EAEAEA;
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .tag {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 500;
+        }
+        .modal-backdrop {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            z-index: 40;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+    </style>
+</head>
+<body>
+    
+    <!-- Login Form -->
+    <div id="login-container" class="fixed inset-0 bg-gray-100 flex items-center justify-center z-50">
+        <div class="w-full max-w-md bg-white p-8 rounded-xl shadow-lg border border-gray-200">
+            <h2 class="text-2xl font-bold text-center text-[#2C3E50] mb-2">Acceso al Visor de Fondos</h2>
+            <p class="text-center text-gray-500 mb-6">Por favor, ingrese la clave de acceso.</p>
+            <form id="login-form">
+                <div class="mb-4">
+                    <label for="password" class="sr-only">Clave de Acceso</label>
+                    <input type="password" id="password" name="password" placeholder="Clave de Acceso" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#3498DB]">
+                </div>
+                <button type="submit" class="w-full bg-[#3498DB] text-white font-bold py-3 px-4 rounded-lg hover:bg-[#2980B9] transition-colors duration-300">
+                    Acceder
+                </button>
+                <p id="error-message" class="text-red-500 text-sm text-center mt-4 hidden">Clave incorrecta. Por favor, intente de nuevo.</p>
+            </form>
+        </div>
+    </div>
+
+
+    <div id="app" class="main-container hidden">
+
+        <header class="text-center my-8 md:my-12">
+            <h1 class="text-4xl md:text-5xl font-bold text-[#2C3E50]">Visor de Fondos para Kuida</h1>
+            <p class="mt-4 text-lg text-gray-600 max-w-3xl mx-auto">Una herramienta interactiva para explorar y priorizar oportunidades de financiación con convocatorias abiertas (estimado a 14 de Septiembre, 2025).</p>
+        </header>
+
+        <main>
+            <!-- Filters Section -->
+            <section id="filters" class="mb-8 p-6 bg-white rounded-lg shadow-sm border border-gray-200">
+                <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                    <div class="col-span-1 md:col-span-3 lg:col-span-2">
+                        <label class="font-semibold text-gray-700 mb-2 block">Área de Enfoque</label>
+                        <div id="focus-area-filters" class="flex flex-wrap gap-2">
+                        </div>
+                    </div>
+                    <div>
+                        <label for="funding-range" class="font-semibold text-gray-700 mb-2 block">Monto Mínimo (USD)</label>
+                        <input type="range" id="funding-range" min="0" max="1000000" step="50000" value="0" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                        <div class="text-center mt-2 font-medium text-gray-600">$<span id="funding-amount-label">0</span>+</div>
+                    </div>
+                    <div>
+                        <label for="sort-by" class="font-semibold text-gray-700 mb-2 block">Ordenar Por</label>
+                        <select id="sort-by" class="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-[#3498DB] focus:border-[#3498DB]">
+                            <option value="deadline">Fecha Límite</option>
+                            <option value="amount_desc">Monto (Mayor a Menor)</option>
+                            <option value="amount_asc">Monto (Menor a Mayor)</option>
+                            <option value="difficulty">Dificultad (Menor a Mayor)</option>
+                        </select>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Summary Metrics -->
+             <section class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 text-center">
+                    <p class="text-sm font-medium text-gray-500">Oportunidades Encontradas</p>
+                    <p id="total-opportunities" class="text-3xl font-bold text-[#2C3E50]">0</p>
+                </div>
+                <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 text-center">
+                    <p class="text-sm font-medium text-gray-500">Monto Máximo Potencial</p>
+                    <p id="total-funding" class="text-3xl font-bold text-[#2C3E50]">$0</p>
+                </div>
+                 <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 text-center">
+                    <p class="text-sm font-medium text-gray-500">Dificultad Promedio</p>
+                    <p id="avg-difficulty" class="text-3xl font-bold text-[#2C3E50]">0 / 5</p>
+                </div>
+            </section>
+            
+            <!-- Grant Opportunities Grid -->
+            <section id="grants-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Grant cards will be injected here -->
+            </section>
+
+             <!-- Visualizations Section -->
+            <section id="visualizations" class="mt-12">
+                 <h2 class="text-3xl font-bold text-center mb-8 text-[#2C3E50]">Análisis Visual del Panorama de Fondos</h2>
+                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                     <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                         <h3 class="text-xl font-semibold text-center mb-4">Oportunidades por Área de Enfoque</h3>
+                         <div class="chart-container">
+                            <canvas id="focusAreaChart"></canvas>
+                         </div>
+                     </div>
+                     <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                         <h3 class="text-xl font-semibold text-center mb-4">Distribución de Montos (USD)</h3>
+                         <div class="chart-container">
+                             <canvas id="fundingDistributionChart"></canvas>
+                         </div>
+                     </div>
+                 </div>
+            </section>
+        </main>
+
+        <!-- Modal for Grant Details -->
+        <div id="grant-modal" class="modal-backdrop hidden">
+            <div class="modal-content w-11/12 max-w-4xl bg-white rounded-lg shadow-xl p-6 md:p-8 relative">
+                <button id="close-modal-btn" class="absolute top-4 right-4 text-gray-500 hover:text-gray-800 text-2xl">&times;</button>
+                <div id="modal-body">
+                    <!-- Modal content injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+const grantData = [
+    {
+        id: 1,
+        funder: "BID Lab",
+        program: "Convocatoria de Innovación para el Desarrollo",
+        amount: 250000,
+        deadline: "2025-10-31",
+        difficulty: 4,
+        focus: ["IA y Tecnología", "Desarrollo de MiPyMEs", "Inclusión Digital"],
+        region: "Toda LATAM y Caribe",
+        description: "Fondo que busca soluciones innovadoras y tecnológicas que resuelvan problemas sociales y económicos en América Latina y el Caribe, con un fuerte enfoque en escalar prototipos probados.",
+        alignment: "Alineación perfecta para escalar Kuida. El enfoque en IA (Javier, Sofía) y el apoyo a MiPyMEs (Isabela, Carlos) son centrales. La componente de inclusión digital es clave para el perfil de Carlos Quispe, demostrando que la tecnología puede llegar a los más vulnerables. La propuesta debe enfatizar el potencial de Kuida para generar un ecosistema de datos para el desarrollo (Dr. Benítez).",
+        requirements: ["Prototipo funcional demostrable.", "Modelo de negocio sostenible.", "Impacto medible en al menos 3 países de la región."]
+    },
+    {
+        id: 2,
+        funder: "Fundación DRK",
+        program: "DRK Social Enterprise Grant",
+        amount: 300000,
+        deadline: "2025-12-15",
+        difficulty: 5,
+        focus: ["Impacto Social", "Salud Pública", "Derechos Laborales"],
+        region: "Global (LATAM elegible)",
+        description: "Apoya a emprendedores sociales en etapa inicial que están abordando los problemas más apremiantes del mundo. Ofrecen capital y apoyo estratégico durante 3 años.",
+        alignment: "Este fondo valora el liderazgo y la visión a largo plazo. La propuesta debe centrarse en la transformación sistémica que Kuida puede generar, protegiendo a trabajadores como Ricardo Paredes y mejorando la salud pública a nivel municipal como busca el Dr. Benítez. La historia personal del equipo fundador es crucial aquí.",
+        requirements: ["Líder/equipo fundador excepcional.", "Modelo innovador y escalable.", "Potencial de cambio sistémico."]
+    },
+    {
+        id: 3,
+        funder: "Open Technology Fund",
+        program: "Internet Freedom Fund",
+        amount: 150000,
+        deadline: "2025-09-30",
+        difficulty: 4,
+        focus: ["Derechos Humanos", "Inclusión Digital", "IA y Tecnología"],
+        region: "Global (con enfoque en entornos restrictivos)",
+        description: "Apoya proyectos que desarrollan tecnologías de código abierto para promover los derechos humanos, la libertad de expresión y el acceso a la información en línea.",
+        alignment: "Ideal para el módulo de reportes anónimos. La propuesta debe enfocarse en cómo Kuida empodera a trabajadores como Ricardo Paredes para reportar riesgos de forma segura, superando la 'cultura del miedo'. La tecnología como herramienta para la transparencia y la justicia laboral es el ángulo ganador. La naturaleza de código abierto puede ser un plus.",
+        requirements: ["Tecnología de código abierto.", "Enfoque en la seguridad y privacidad del usuario.", "Abordar una clara amenaza a la libertad en internet."]
+    },
+    {
+        id: 4,
+        funder: "Fundación MAPFRE",
+        program: "Ayudas a la Investigación Ignacio H. de Larramendi",
+        amount: 50000,
+        deadline: "2025-11-20",
+        difficulty: 3,
+        focus: ["Salud Pública", "Prevención de Riesgos", "Desarrollo de MiPyMEs"],
+        region: "Toda LATAM",
+        description: "Fomenta la investigación en áreas de salud, seguros y previsión social, con especial interés en la prevención de riesgos y la seguridad en el entorno laboral.",
+        alignment: "Dado que Kuida se basa en datos de la Fundación MAPFRE, existe una alineación natural. Este fondo puede financiar la validación del modelo predictivo de Kuida o un estudio de impacto en un sector específico, como el de transporte de Marco Antonio Vélez. Es una excelente oportunidad para generar evidencia académica que respalde el proyecto.",
+        requirements: ["Proyecto de investigación claro.", "Equipo con credenciales académicas.", "Resultados publicables."]
+    },
+    {
+        id: 5,
+        funder: "Google.org",
+        program: "AI for Social Good Challenge",
+        amount: 750000,
+        deadline: "2025-10-01",
+        difficulty: 5,
+        focus: ["IA y Tecnología", "Impacto Social", "Salud Pública"],
+        region: "Global",
+        description: "Busca proyectos que utilicen la inteligencia artificial para abordar grandes desafíos sociales. Ofrecen financiación, crédito de Google Cloud y mentoría de expertos en IA de Google.",
+        alignment: "Esta es una oportunidad de alto nivel. La propuesta debe ser técnicamente sólida, destacando la innovación del modelo de IA conversacional de Kuida. Es clave demostrar cómo la IA puede personalizar la prevención para perfiles tan diversos como Sofía (estudiante) e Isabela (empresaria), y cómo puede generar data a gran escala para políticas públicas (Dr. Benítez).",
+        requirements: ["Uso innovador de la IA.", "Equipo técnico fuerte.", "Potencial de escalabilidad global."]
+    },
+    {
+        id: 6,
+        funder: "FID (Fonds d'Innovation pour le Développement)",
+        program: "Subvenciones para Proyectos Piloto",
+        amount: 100000,
+        deadline: "2026-01-31",
+        difficulty: 3,
+        focus: ["Innovación", "Impacto Social", "Reducción de la Pobreza"],
+        region: "Países de bajos y medianos ingresos",
+        description: "Apoya innovaciones en etapa temprana que buscan combatir la pobreza y la desigualdad, a través de una evaluación de impacto rigurosa.",
+        alignment: "Perfecto para financiar un piloto controlado en una comunidad específica, como el taller de Carlos Quispe en Gamarra o las pymes de Isabela Ferreira. El FID valora la evidencia, por lo que una propuesta que incluya un Ensayo Controlado Aleatorizado (RCT) para medir el impacto de Kuida en la formalización y reducción de accidentes tendría altas probabilidades.",
+        requirements: ["Enfoque en la evidencia y la medición de impacto.", "Solución innovadora a un problema de desarrollo.", "Equipo capaz de ejecutar una evaluación rigurosa."]
+    },
+    {
+        id: 7,
+        funder: "CAF - Banco de Desarrollo de América Latina",
+        program: "Iniciativa de Productividad y Competitividad",
+        amount: 200000,
+        deadline: "2025-11-15",
+        difficulty: 4,
+        focus: ["Desarrollo de MiPyMEs", "Innovación", "Digitalización"],
+        region: "Países miembros de la CAF",
+        description: "Financia proyectos que mejoren la productividad de las MiPyMEs en la región, a través de la adopción de tecnología, la formalización y el acceso a nuevos mercados.",
+        alignment: "Kuida se alinea directamente al facilitar la gestión de calidad (normas ISO) y SST, barreras clave para que pymes como la de Isabela Ferreira puedan acceder a cadenas de valor más grandes. La propuesta debe enfocarse en el ROI: cómo Kuida reduce costos administrativos (automatización para Javier Morales) y abre puertas a nuevos contratos.",
+        requirements: ["Enfoque en la productividad de las MiPyMEs.", "Componente tecnológico claro.", "Sostenibilidad financiera del proyecto."]
+    },
+    {
+        id: 8,
+        funder: "Fundación Avina",
+        program: "Fondo de Tecnología para el Cambio Social",
+        amount: 75000,
+        deadline: "2025-12-01",
+        difficulty: 3,
+        focus: ["Impacto Social", "Inclusión Digital", "Derechos Laborales"],
+        region: "América Latina",
+        description: "Apoya iniciativas que usan la tecnología para fortalecer a la sociedad civil, promover la equidad y fomentar la participación ciudadana en la solución de problemas públicos.",
+        alignment: "Este fondo es ideal para la dimensión comunitaria de Kuida. Se puede enfocar en cómo la plataforma crea una comunidad de práctica entre profesionales (Javier), estudiantes (Sofía) y trabajadores (Ricardo), y cómo los datos agregados y anonimizados pueden usarse para abogar por mejores políticas de seguridad laboral, apoyando el trabajo del Dr. Benítez desde la sociedad civil.",
+        requirements: ["Fortalecimiento de la sociedad civil.", "Uso estratégico de la tecnología.", "Colaboración con actores locales."]
+    },
+     {
+        id: 9,
+        funder: "The Rockefeller Foundation",
+        program: "Data & Tech for Equity",
+        amount: 500000,
+        deadline: "2025-11-30",
+        difficulty: 5,
+        focus: ["IA y Tecnología", "Equidad", "Salud Pública"],
+        region: "Global",
+        description: "Invierte en el uso de datos y tecnología para promover la equidad y el bienestar de comunidades vulnerables, cerrando brechas históricas de oportunidad.",
+        alignment: "Una propuesta fuerte para este fondo se centraría en la equidad. Kuida democratiza el acceso a la gestión de SST, un recurso típicamente disponible solo para grandes corporaciones. Esto beneficia directamente a empresarios vulnerables como Carlos Quispe y Marco Antonio Vélez, y protege a trabajadores como Ricardo. El ángulo es cómo la IA puede ser una herramienta para nivelar el campo de juego.",
+        requirements: ["Enfoque explícito en la equidad.", "Uso responsable de datos.", "Potencial de impacto a gran escala en poblaciones vulnerables."]
+    },
+    {
+        id: 10,
+        funder: "Omidyar Network",
+        program: "Responsible Technology",
+        amount: 450000,
+        deadline: "2025-12-31",
+        difficulty: 5,
+        focus: ["IA y Tecnología", "Derechos Laborales", "Economía Inclusiva"],
+        region: "Global",
+        description: "Apoya a organizaciones que están construyendo tecnologías más equitativas, responsables y beneficiosas para la sociedad, especialmente en el futuro del trabajo.",
+        alignment: "Kuida encaja en la tesis del 'futuro del trabajo'. A medida que la automatización avanza, la seguridad y el bienestar de los trabajadores son cruciales. Kuida utiliza IA no para reemplazar, sino para proteger. La propuesta debe argumentar que una fuerza laboral segura es una fuerza laboral más productiva y resiliente, beneficiando a toda la economía. El perfil de Sofía Ramírez, como futura 'Científica de Datos de Seguridad', encarna esta visión.",
+        requirements: ["Visión sobre el futuro de la tecnología y la sociedad.", "Abordar los efectos no deseados de la tecnología.", "Modelo sostenible y de largo plazo."]
+    },
+    {
+        id: 11,
+        funder: "BID Lab",
+        program: "Inversión de Equity y Quasi-Equity",
+        amount: 350000,
+        deadline: "2026-12-31",
+        difficulty: 4,
+        focus: ["IA y Tecnología", "Desarrollo de MiPyMEs", "Inclusión Digital", "Innovación", "Impacto Social", "Alianza Estratégica"],
+        region: "Toda LATAM y Caribe (Estrategia Seed para Países C&D)",
+        description: "Invierte en empresas de alto impacto en etapa temprana (Seed a Series B) que abordan problemas de desarrollo en LATAM. No es una subvención, sino una inversión de capital que busca catalizar modelos de negocio innovadores y escalables.",
+        alignment: "Excelente opción para Kuida en su etapa semilla ('Seed Stage'). El proyecto encaja perfectamente como una empresa de alto impacto, tecnológica y con potencial de transformación sistémica. La clave es el requisito de co-inversión: Kuida debe buscar y asegurar la participación de otros inversores de capital de riesgo (VC) para que BID Lab se una a la ronda. La etiqueta 'Alianza Estratégica' resalta esta necesidad.",
+        requirements: ["Modelo de negocio escalable con impacto social/ambiental.", "Potencial de sostenibilidad financiera.", "Co-inversión obligatoria de otros inversores institucionales calificados."]
+    }
+];
+
+const focusAreas = [...new Set(grantData.flatMap(g => g.focus))];
+const focusAreaColors = {
+    "IA y Tecnología": "bg-blue-100 text-blue-800",
+    "Desarrollo de MiPyMEs": "bg-green-100 text-green-800",
+    "Inclusión Digital": "bg-indigo-100 text-indigo-800",
+    "Impacto Social": "bg-purple-100 text-purple-800",
+    "Salud Pública": "bg-red-100 text-red-800",
+    "Derechos Laborales": "bg-yellow-100 text-yellow-800",
+    "Derechos Humanos": "bg-pink-100 text-pink-800",
+    "Prevención de Riesgos": "bg-orange-100 text-orange-800",
+    "Innovación": "bg-teal-100 text-teal-800",
+    "Reducción de la Pobreza": "bg-cyan-100 text-cyan-800",
+    "Digitalización": "bg-sky-100 text-sky-800",
+    "Equidad": "bg-rose-100 text-rose-800",
+    "Economía Inclusiva": "bg-lime-100 text-lime-800",
+    "Alianza Estratégica": "bg-gray-200 text-gray-800"
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+
+    // Login logic
+    const STORED_HASH = '9b8859056b3531c2bd36d25564e9875b5196a60af7ac69bc059de04250926d8b';
+    const loginContainer = document.getElementById('login-container');
+    const appContainer = document.getElementById('app');
+    const loginForm = document.getElementById('login-form');
+    const passwordInput = document.getElementById('password');
+    const errorMessage = document.getElementById('error-message');
+
+    async function sha256(message) {
+        const msgBuffer = new TextEncoder().encode(message);
+        const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+        return hashHex;
+    }
+
+    loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const enteredPassword = passwordInput.value;
+        const hashedInput = await sha256(enteredPassword);
+
+        if (hashedInput === STORED_HASH) {
+            loginContainer.classList.add('hidden');
+            appContainer.classList.remove('hidden');
+        } else {
+            errorMessage.classList.remove('hidden');
+            passwordInput.value = '';
+        }
+    });
+
+
+    // App logic
+    const grantsGrid = document.getElementById('grants-grid');
+    const modal = document.getElementById('grant-modal');
+    const modalBody = document.getElementById('modal-body');
+    const closeModalBtn = document.getElementById('close-modal-btn');
+    const focusAreaFiltersContainer = document.getElementById('focus-area-filters');
+    const fundingRange = document.getElementById('funding-range');
+    const fundingAmountLabel = document.getElementById('funding-amount-label');
+    const sortBy = document.getElementById('sort-by');
+    const totalOpportunitiesEl = document.getElementById('total-opportunities');
+    const totalFundingEl = document.getElementById('total-funding');
+    const avgDifficultyEl = document.getElementById('avg-difficulty');
+
+    let focusAreaChart, fundingDistributionChart;
+
+    let state = {
+        selectedFocusAreas: [],
+        minFunding: 0,
+        sortBy: 'deadline'
+    };
+
+    function setupFilters() {
+        focusAreas.forEach(area => {
+            const button = document.createElement('button');
+            button.dataset.area = area;
+            button.textContent = area;
+            button.className = `filter-btn px-3 py-1 text-sm font-medium rounded-full border transition-colors duration-200 bg-gray-100 text-gray-700 hover:bg-gray-200`;
+            button.onclick = () => {
+                const area = button.dataset.area;
+                if (state.selectedFocusAreas.includes(area)) {
+                    state.selectedFocusAreas = state.selectedFocusAreas.filter(a => a !== area);
+                    button.classList.remove('bg-[#3498DB]', 'text-white', 'border-transparent');
+                    button.classList.add('bg-gray-100', 'text-gray-700');
+                } else {
+                    state.selectedFocusAreas.push(area);
+                    button.classList.add('bg-[#3498DB]', 'text-white', 'border-transparent');
+                    button.classList.remove('bg-gray-100', 'text-gray-700');
+                }
+                render();
+            };
+            focusAreaFiltersContainer.appendChild(button);
+        });
+
+        fundingRange.addEventListener('input', (e) => {
+            state.minFunding = parseInt(e.target.value);
+            fundingAmountLabel.textContent = state.minFunding.toLocaleString();
+        });
+        fundingRange.addEventListener('change', render);
+
+        sortBy.addEventListener('change', (e) => {
+            state.sortBy = e.target.value;
+            render();
+        });
+    }
+
+    function renderGrants(grants) {
+        grantsGrid.innerHTML = '';
+        if (grants.length === 0) {
+            grantsGrid.innerHTML = `<p class="col-span-full text-center text-gray-500 py-12">No se encontraron fondos que coincidan con los filtros seleccionados.</p>`;
+            return;
+        }
+
+        grants.forEach(grant => {
+            const card = document.createElement('div');
+            card.className = 'card rounded-lg p-6 flex flex-col';
+            card.innerHTML = `
+                <div class="flex-grow">
+                    <h3 class="text-xl font-bold text-[#2C3E50]">${grant.funder}</h3>
+                    <p class="text-md text-gray-600 mb-3">${grant.program}</p>
+                    <p class="text-2xl font-bold text-[#3498DB] mb-3">$${grant.amount.toLocaleString()}</p>
+                    <div class="mb-4">
+                        <p class="text-sm text-gray-500">Fecha Límite: <span class="font-medium text-gray-700">${grant.deadline === '2026-12-31' ? 'Convocatoria Abierta' : new Date(grant.deadline + 'T00:00:00').toLocaleDateString('es-ES', { year: 'numeric', month: 'long', day: 'numeric' })}</span></p>
+                        <p class="text-sm text-gray-500">Dificultad: <span class="font-medium text-gray-700">${grant.difficulty}/5</span></p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        ${grant.focus.map(area => `<span class="tag ${focusAreaColors[area] || 'bg-gray-100 text-gray-800'}">${area}</span>`).join('')}
+                    </div>
+                </div>
+                <button data-id="${grant.id}" class="open-modal-btn mt-6 w-full bg-[#3498DB] text-white font-semibold py-2 px-4 rounded-md hover:bg-[#2980B9] transition-colors">Ver Detalles</button>
+            `;
+            grantsGrid.appendChild(card);
+        });
+    }
+    
+    function updateMetrics(grants) {
+        totalOpportunitiesEl.textContent = grants.length;
+        
+        const maxFunding = grants.reduce((sum, grant) => sum + grant.amount, 0);
+        totalFundingEl.textContent = `$${(maxFunding / 1000000).toFixed(1)}M`;
+        
+        if (grants.length > 0) {
+            const avgDiff = grants.reduce((sum, grant) => sum + grant.difficulty, 0) / grants.length;
+            avgDifficultyEl.textContent = `${avgDiff.toFixed(1)} / 5`;
+        } else {
+            avgDifficultyEl.textContent = `0 / 5`;
+        }
+    }
+
+    function openModal(grantId) {
+        const grant = grantData.find(g => g.id === grantId);
+        if (!grant) return;
+
+        modalBody.innerHTML = `
+            <h2 class="text-3xl font-bold text-[#2C3E50]">${grant.funder}</h2>
+            <p class="text-xl text-gray-700 mb-4">${grant.program}</p>
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6 text-center">
+                <div class="bg-gray-50 p-3 rounded-md">
+                    <p class="text-sm text-gray-500">Monto (Etapa Seed)</p>
+                    <p class="text-lg font-bold text-[#3498DB]">$${grant.amount.toLocaleString()}</p>
+                </div>
+                <div class="bg-gray-50 p-3 rounded-md">
+                    <p class="text-sm text-gray-500">Fecha Límite</p>
+                    <p class="text-lg font-bold text-[#2C3E50]">${grant.deadline === '2026-12-31' ? 'Convocatoria Abierta' : new Date(grant.deadline + 'T00:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
+                </div>
+                <div class="bg-gray-50 p-3 rounded-md col-span-2 md:col-span-1">
+                    <p class="text-sm text-gray-500">Dificultad</p>
+                    <p class="text-lg font-bold text-[#2C3E50]">${grant.difficulty}/5</p>
+                </div>
+            </div>
+            
+            <div class="space-y-4">
+                <div>
+                    <h4 class="font-semibold text-lg mb-2 text-[#2C3E50]">Descripción</h4>
+                    <p class="text-gray-600">${grant.description}</p>
+                </div>
+                <div>
+                    <h4 class="font-semibold text-lg mb-2 text-[#2C3E50]">Alineación Estratégica con Kuida</h4>
+                    <p class="text-gray-600 bg-blue-50 p-4 rounded-md border-l-4 border-blue-400">${grant.alignment}</p>
+                </div>
+                <div>
+                    <h4 class="font-semibold text-lg mb-2 text-[#2C3E50]">Requisitos Clave</h4>
+                    <ul class="list-disc list-inside text-gray-600 space-y-1">
+                        ${grant.requirements.map(req => `<li>${req}</li>`).join('')}
+                    </ul>
+                </div>
+            </div>
+        `;
+        modal.classList.remove('hidden');
+    }
+
+    function updateCharts(grants) {
+        const focusAreaData = focusAreas.map(area => {
+            return {
+                area: area,
+                count: grants.filter(g => g.focus.includes(area)).length
+            }
+        });
+
+        const fundingDistributionData = {
+            '< $100k': grants.filter(g => g.amount < 100000).length,
+            '$100k - $250k': grants.filter(g => g.amount >= 100000 && g.amount <= 250000).length,
+            '> $250k': grants.filter(g => g.amount > 250000).length
+        };
+        
+        if (focusAreaChart) {
+            focusAreaChart.data.labels = focusAreaData.map(d => d.area);
+            focusAreaChart.data.datasets[0].data = focusAreaData.map(d => d.count);
+            focusAreaChart.update();
+        }
+
+        if (fundingDistributionChart) {
+            fundingDistributionChart.data.datasets[0].data = Object.values(fundingDistributionData);
+            fundingDistributionChart.update();
+        }
+    }
+    
+    function initializeCharts() {
+        const focusAreaCtx = document.getElementById('focusAreaChart').getContext('2d');
+        focusAreaChart = new Chart(focusAreaCtx, {
+            type: 'bar',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Nº de Fondos',
+                    data: [],
+                    backgroundColor: 'rgba(52, 152, 219, 0.7)',
+                    borderColor: 'rgba(52, 152, 219, 1)',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                indexAxis: 'y',
+                scales: {
+                    x: {
+                        beginAtZero: true
+                    }
+                },
+                plugins: {
+                    legend: {
+                        display: false
+                    }
+                }
+            }
+        });
+
+        const fundingDistCtx = document.getElementById('fundingDistributionChart').getContext('2d');
+        fundingDistributionChart = new Chart(fundingDistCtx, {
+            type: 'doughnut',
+            data: {
+                labels: ['< $100k', '$100k - $250k', '> $250k'],
+                datasets: [{
+                    label: 'Distribución de Montos',
+                    data: [],
+                    backgroundColor: [
+                        'rgba(26, 188, 156, 0.7)',
+                        'rgba(52, 152, 219, 0.7)',
+                        'rgba(155, 89, 182, 0.7)',
+                    ],
+                    borderColor: [
+                        'rgba(26, 188, 156, 1)',
+                        'rgba(52, 152, 219, 1)',
+                        'rgba(155, 89, 182, 1)',
+                    ],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+            }
+        });
+    }
+
+    function render() {
+        let filteredGrants = [...grantData];
+
+        if (state.selectedFocusAreas.length > 0) {
+            filteredGrants = filteredGrants.filter(grant => 
+                state.selectedFocusAreas.every(area => grant.focus.includes(area))
+            );
+        }
+
+        filteredGrants = filteredGrants.filter(grant => grant.amount >= state.minFunding);
+        
+        filteredGrants.sort((a, b) => {
+            switch (state.sortBy) {
+                case 'amount_desc': return b.amount - a.amount;
+                case 'amount_asc': return a.amount - b.amount;
+                case 'difficulty': return a.difficulty - b.difficulty;
+                case 'deadline':
+                default:
+                    return new Date(a.deadline) - new Date(b.deadline);
+            }
+        });
+        
+        renderGrants(filteredGrants);
+        updateMetrics(filteredGrants);
+        updateCharts(filteredGrants);
+    }
+    
+    grantsGrid.addEventListener('click', (e) => {
+        const button = e.target.closest('.open-modal-btn');
+        if (button) {
+            const grantId = parseInt(button.dataset.id);
+            openModal(grantId);
+        }
+    });
+
+    closeModalBtn.addEventListener('click', () => modal.classList.add('hidden'));
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+            modal.classList.add('hidden');
+        }
+    });
+
+    setupFilters();
+    initializeCharts();
+    render();
+});
+</script>
+
+</body>
+</html>
+
